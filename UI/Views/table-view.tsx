@@ -1,331 +1,207 @@
-"use client"
-
 import { useState, useMemo } from "react"
+import { ChevronDown, Clock, Calendar, User, Flag, GitBranch } from "lucide-react"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/UI/ui/dropdown-menu"
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/UI/ui/table"
 import { format } from "date-fns"
-import { Calendar, GitBranch, User, Building, Clock, Filter, FileText } from "lucide-react"
-import { Button } from "@/UI/ui/button"
-import { Input } from "@/UI/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/UI/ui/select"
-import { Badge } from "@/UI/ui/badge"
-import { Progress } from "@/UI/ui/progress"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/UI/ui/table"
-import type { Task } from "@/types/kanban"
-import { ColumnValues, PrioritiesFilter, UserMap, ProjectMap } from "../Components/mockTask"
+import type { Item } from "@/types/schema"
 
-interface TableViewProps {
-  tasks: Task[]
-  onTaskClick?: (task: Task) => void
-  selectedOrg?: string
-  onSelectedOrgChange?: (org: string) => void
-}
+export default function TaskTable({ tasks, onTaskClick }) {
+  const [filters, setFilters] = useState({
+    status: "",
+    assignee: "",
+    milestone: "",
+    repository: "",
+  })
 
-export default function TableView({
-  tasks,
-  onTaskClick,
-  selectedOrg,
-  onSelectedOrgChange,
-}: TableViewProps) {
-  // State declarations first
-  const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
-  const [assigneeFilter, setAssigneeFilter] = useState("all")
-  const [projectFilter, setProjectFilter] = useState("all")
-  const [priorityFilter, setPriorityFilter] = useState("all")
-
-  // Get all tasks from all columns
-  const allTasks: Task[] = useMemo(() => tasks, [tasks])
-
-  // Get unique values for filters
+  // ✅ Unique sets
   const uniqueAssignees = useMemo(() => {
-    const assignees = new Set(tasks.map((task) => UserMap[task.assignee_id]).filter(Boolean))
+    const assignees = new Set<string>()
+    tasks.forEach((t) => t.assignees?.nodes?.forEach((a) => assignees.add(a.login)))
     return Array.from(assignees)
   }, [tasks])
 
-  const uniquePriorities = useMemo(() => PrioritiesFilter, [])
+  const uniqueStatus = useMemo(() => {
+    const status = new Set<string>()
+    tasks.forEach((t) => t.status && status.add(t.status))
+    return Array.from(status)
+  }, [tasks])
 
-  // Filter tasks based on search and filters
+  const uniqueRepositories = useMemo(() => {
+    const repos = new Set<string>()
+    tasks.forEach((t) => t.repository?.nameWithOwner && repos.add(t.repository.nameWithOwner))
+    return Array.from(repos)
+  }, [tasks])
+
+  const uniqueMilestones = useMemo(() => {
+    const milestones = new Set<string>()
+    tasks.forEach((t) => t.milestone?.title && milestones.add(t.milestone.title))
+    return Array.from(milestones)
+  }, [tasks])
+
+  // ✅ Filtering
   const filteredTasks = useMemo(() => {
-    return allTasks.filter((task) => {
-      const matchesSearch =
-        task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        task.description?.toLowerCase().includes(searchTerm.toLowerCase())
-
-      const matchesStatus =
-        statusFilter === "all" || task.status.toLowerCase() === statusFilter.toLowerCase()
-
-      const matchesAssignee =
-        assigneeFilter === "all" ||
-        UserMap[task.assignee_id]?.toLowerCase() === assigneeFilter.toLowerCase()
-
-      const matchesProject =
-        projectFilter === "all" ||
-        ProjectMap[task.project_id]?.toLowerCase() === projectFilter.toLowerCase()
-
-      const matchesPriority =
-        priorityFilter === "all" || task.priority?.toLowerCase() === priorityFilter.toLowerCase()
-
-      return matchesSearch && matchesStatus && matchesAssignee && matchesProject && matchesPriority
+    return tasks.filter((task: Item) => {
+      return (
+        (!filters.status || task.status === filters.status) &&
+        (!filters.assignee || task.assignees.nodes?.some((a) => a.login === filters.assignee)) &&
+        (!filters.milestone || task.milestone?.title === filters.milestone) &&
+        (!filters.repository || task.repository?.nameWithOwner === filters.repository)
+      )
     })
-  }, [allTasks, searchTerm, statusFilter, assigneeFilter, projectFilter, priorityFilter])
+  }, [tasks, filters])
 
-  const clearFilters = () => {
-    setSearchTerm("")
-    setStatusFilter("all")
-    setAssigneeFilter("all")
-    setProjectFilter("all")
-    setPriorityFilter("all")
+  const handleFilterChange = (key: string, value: string) => {
+    setFilters((prev) => ({ ...prev, [key]: value }))
   }
 
-  const getStatusBadgeVariant = (status: string) => {
-    switch (status) {
-      case "To Do":
-        return "secondary"
-      case "In Progress":
-        return "default"
-      case "Overdue":
-        return "destructive"
-      case "Completed":
-        return "outline"
-      default:
-        return "secondary"
-    }
-  }
-
-  const getPriorityBadgeVariant = (priority: string) => {
-    switch (priority?.toLowerCase()) {
-      case "critical":
-      case "high":
-        return "destructive"
-      case "medium":
-        return "default"
-      case "low":
-        return "secondary"
-      default:
-        return "secondary"
-    }
-  }
-
-  const getChecklistProgress = (checklist: Task["checklist"]) => {
-    if (!checklist || checklist.length === 0) return 0
-    const completed = checklist.filter((item) => item.completed).length
-    return (completed / checklist.length) * 100
-  }
-
-  // ✅ JSX Return starts here
   return (
-    <div className="space-y-6">
-      {/* Top filter bar */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 p-4 rounded-xl border shadow-sm">
-        <div className="flex items-center gap-4 text-sm font-medium text-muted-foreground">
-          Showing{" "}
-          <span className="font-semibold text-foreground">{filteredTasks.length}</span> of{" "}
-          <span className="font-semibold text-foreground">{allTasks.length}</span> tasks
-        </div>
+    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800 shadow-md bg-white dark:bg-gray-950 transition-all text-xs">
+      <Table className="text-xs leading-tight">
+        {/* ---------- HEADER ---------- */}
+        <TableHeader className="bg-gray-100 dark:bg-gray-900/70 sticky top-0 z-10 backdrop-blur-sm">
+          <TableRow className="text-left text-[10px] font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+            <TableHead className="px-3 py-2">Title</TableHead>
 
-        <div className="flex flex-wrap gap-4 items-center">
+            {/* STATUS */}
+            <TableHead className="px-3 py-2">
+              <div className="flex items-center gap-1">
+                Status
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="flex items-center text-gray-500 hover:text-gray-800">
+                    <ChevronDown className="h-3 w-3" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="text-xs">
+                    <DropdownMenuItem onClick={() => handleFilterChange("status", "")}>All</DropdownMenuItem>
+                    {uniqueStatus.map((s) => (
+                      <DropdownMenuItem key={s} onClick={() => handleFilterChange("status", s)}>
+                        {s}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </TableHead>
 
-          {/* Status Filter */}
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-8 text-xs bg-background rounded-md w-32">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              {ColumnValues.map((column) => (
-                <SelectItem key={column} value={column}>
-                  {column}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            {/* ASSIGNEE */}
+            <TableHead className="px-3 py-2">
+              <div className="flex items-center gap-1">
+                <User className="h-3 w-3 text-gray-500" />
+                Assignee
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="flex items-center text-gray-500 hover:text-gray-800">
+                    <ChevronDown className="h-3 w-3" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="text-xs">
+                    <DropdownMenuItem onClick={() => handleFilterChange("assignee", "")}>All</DropdownMenuItem>
+                    {uniqueAssignees.map((a) => (
+                      <DropdownMenuItem key={a} onClick={() => handleFilterChange("assignee", a)}>
+                        {a}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </TableHead>
 
-          {/* Assignee Filter */}
-          <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-            <SelectTrigger className="h-8 text-xs bg-background rounded-md w-32">
-              <SelectValue placeholder="Assignee" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Assignees</SelectItem>
-              {uniqueAssignees.map((assignee) => (
-                <SelectItem key={assignee} value={assignee}>
-                  {assignee}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            {/* MILESTONE */}
+            <TableHead className="px-3 py-2">
+              <div className="flex items-center gap-1">
+                <Flag className="h-3 w-3 text-gray-500" />
+                Milestone
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="flex items-center text-gray-500 hover:text-gray-800">
+                    <ChevronDown className="h-3 w-3" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="text-xs">
+                    <DropdownMenuItem onClick={() => handleFilterChange("milestone", "")}>All</DropdownMenuItem>
+                    {uniqueMilestones.map((m) => (
+                      <DropdownMenuItem key={m} onClick={() => handleFilterChange("milestone", m)}>
+                        {m}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </TableHead>
 
-          {/* Priority Filter */}
-          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-            <SelectTrigger className="h-8 text-xs bg-background rounded-md w-32">
-              <SelectValue placeholder="Priority" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Priorities</SelectItem>
-              {uniquePriorities.map((priority) => (
-                <SelectItem key={priority} value={priority}>
-                  {priority}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            {/* REPOSITORY */}
+            <TableHead className="px-3 py-2">
+              <div className="flex items-center gap-1">
+                <GitBranch className="h-3 w-3 text-gray-500" />
+                Repository
+                <DropdownMenu>
+                  <DropdownMenuTrigger className="flex items-center text-gray-500 hover:text-gray-800">
+                    <ChevronDown className="h-3 w-3" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="text-xs">
+                    <DropdownMenuItem onClick={() => handleFilterChange("repository", "")}>All</DropdownMenuItem>
+                    {uniqueRepositories.map((r) => (
+                      <DropdownMenuItem key={r} onClick={() => handleFilterChange("repository", r)}>
+                        {r}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </TableHead>
 
-          {/* Search Input */}
-          <Input
-            placeholder="Search tasks..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="h-8 text-xs bg-background border rounded-md w-40"
-          />
-        </div>
-      </div>
+            <TableHead className="px-3 py-2">Start Date</TableHead>
+            <TableHead className="px-3 py-2">Due Date</TableHead>
+          </TableRow>
+        </TableHeader>
 
-      {/* Table */}
-      <div className="overflow-x-auto rounded-xl border shadow-sm">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Assignee</TableHead>
-              <TableHead>Project</TableHead>
-              <TableHead>Priority</TableHead>
-              <TableHead>Start Date</TableHead>
-              <TableHead>End Date</TableHead>
-              <TableHead>Progress</TableHead>
-              <TableHead>Created By</TableHead>
-              <TableHead>Repository</TableHead>
-            </TableRow>
-          </TableHeader>
+        {/* ---------- BODY ---------- */}
+        <TableBody>
+          {filteredTasks.length > 0 ? (
+            filteredTasks.map((task) => (
+              <TableRow
+                key={task.id}
+                onClick={() => onTaskClick?.(task)}
+                className="text-[12px] text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition cursor-pointer even:bg-gray-50/50 dark:even:bg-gray-900/40"
+              >
+                <TableCell className="px-2 py-2 font-medium">{task.title}</TableCell>
 
-          <TableBody>
-            {filteredTasks.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={10} className="h-32">
-                  <div className="flex flex-col items-center justify-center text-center space-y-3">
-                    <FileText className="h-12 w-12 text-muted-foreground/50" />
-                    <div className="space-y-1">
-                      <h3 className="font-medium text-foreground">No tasks found</h3>
-                      <p className="text-sm text-muted-foreground">
-                        {allTasks.length === 0
-                          ? "No tasks have been created yet."
-                          : "Try adjusting your search or filter criteria."}
-                      </p>
-                    </div>
-                    {allTasks.length > 0 && (
-                      <Button
-                        variant="outline"
-                        onClick={clearFilters}
-                        size="sm"
-                        className="gap-2 bg-transparent hover:bg-accent/50"
-                      >
-                        <Filter className="h-4 w-4" />
-                        Clear All Filters
-                      </Button>
-                    )}
+                <TableCell className="px-3 py-2">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors duration-150 ${
+                      task.state === "OPEN"
+                        ? "bg-green-50 text-green-700 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800"
+                        : task.state === "CLOSED"
+                        ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800"
+                        : "bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700"
+                    }`}
+                  >
+                    {task.status ?? "—"}
+                  </span>
+                </TableCell>
+                <TableCell className="px-3 py-2 truncate max-w-[120px]">
+                  {task.assignees?.nodes?.map((a) => a.login).join(", ") || "—"}
+                </TableCell>
+                <TableCell className="px-3 py-2">{task.milestone?.title ?? "—"}</TableCell>
+                <TableCell className="px-3 py-2">{task.repository?.nameWithOwner ?? "—"}</TableCell>
+                <TableCell className="px-3 py-2 text-gray-600 dark:text-gray-400">
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="h-3 w-3" />
+                    {task.startDate ? format(new Date(task.startDate), "MMM dd, yyyy") : "—"}
+                  </div>
+                </TableCell>
+                <TableCell className="px-3 py-2 text-gray-600 dark:text-gray-400">
+                  <div className="flex items-center gap-1.5">
+                    <Clock className="h-3 w-3" />
+                    {task.endDate ? format(new Date(task.endDate), "MMM dd, yyyy") : "—"}
                   </div>
                 </TableCell>
               </TableRow>
-            ) : (
-              filteredTasks.map((task) => {
-                const progress = getChecklistProgress(task.checklist)
-                return (
-                  <TableRow
-                    key={task.id}
-                    className="cursor-pointer hover:bg-muted/30 dark:hover:bg-muted/50 transition"
-                    onClick={() => onTaskClick?.(task)}
-                  >
-                    <TableCell className="max-w-xs">
-                      <div className="space-y-1">
-                        <div className="font-medium text-foreground line-clamp-1">{task.title}</div>
-                        <div className="text-sm text-muted-foreground line-clamp-2">
-                          {task.description || "No description"}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getStatusBadgeVariant(task.status)} className="font-medium">
-                        {task.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <User className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">
-                          {UserMap[task.assignee_id] || "Unassigned"}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Building className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">
-                          {ProjectMap[task.project_id] || "No Project"}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {task.priority ? (
-                        <Badge
-                          variant={getPriorityBadgeVariant(task.priority)}
-                          className="font-medium"
-                        >
-                          {task.priority}
-                        </Badge>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">Not set</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2 text-sm">
-                        <Calendar className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium">
-                          {task.startDate
-                            ? format(new Date(task.startDate), "MMM dd, yyyy")
-                            : "Not set"}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2 text-sm">
-                        <Clock className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium">
-                          {task.endDate
-                            ? format(new Date(task.endDate), "MMM dd, yyyy")
-                            : "Not set"}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Progress value={progress} className="h-2" />
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-sm font-medium">{task.creator_id}</span>
-                    </TableCell>
-                    <TableCell>
-                      {task.gitRepository ? (
-                        <div className="flex items-center gap-2">
-                          <GitBranch className="h-4 w-4 text-muted-foreground" />
-                          <a
-                            href={task.gitRepository}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-sm font-medium text-primary hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            Repository
-                          </a>
-                        </div>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">Not linked</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={7} className="text-center py-8 text-gray-500 italic text-xs">
+                No tasks found
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
     </div>
   )
 }

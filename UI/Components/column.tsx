@@ -8,7 +8,7 @@ import { Button } from "@/UI/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/UI/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/UI/ui/popover"
 import type { Task, Column as ColumnType } from "@/types/kanban"
-
+import type { Item } from "@/types/schema"
 // Add predefined colors with dark mode variants
 const COLUMN_COLORS = [
   { name: "Default", value: "bg-white dark:bg-gray-800" },
@@ -24,8 +24,9 @@ const COLUMN_COLORS = [
 interface ColumnProps {
   column: ColumnType
   onUpdateColumn: (columnId: string, updates: Partial<ColumnType>) => void
-  onDuplicateTask: (task: Task, columnId: string) => void
-  onTaskClick?: (task: Task) => void // Added onTaskClick prop
+  onDuplicateTask: (task: Item, columnId: string) => void
+  onTaskClick?: (task: Item) => void // Added onTaskClick prop
+  isNotDraggable?: boolean // New prop to control drag behavior
 }
 
 export default function Column({
@@ -33,6 +34,7 @@ export default function Column({
   onUpdateColumn,
   onDuplicateTask,
   onTaskClick,
+  isNotDraggable
 }: ColumnProps) {
   const [visibleTasksCount, setVisibleTasksCount] = useState(10)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
@@ -162,7 +164,7 @@ const headerColorClass = column.color || "bg-white dark:bg-gray-800"
         visibleTasks.map((task) => {
           const originalIndex = column.tasks.findIndex((t) => t.id === task.id)
           return (
-            <Draggable key={task.id} draggableId={task.id} index={originalIndex}>
+            <Draggable key={task.id} draggableId={task.id} index={originalIndex} isDragDisabled={isNotDraggable}>
               {(provided) => (
                 <div
                   ref={provided.innerRef}

@@ -1,28 +1,78 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import type { Task, ChecklistItem } from "@/types/kanban"
 import { Button } from "@/UI/ui/button"
 import { Input } from "@/UI/ui/input"
 import { Textarea } from "@/UI/ui/textarea"
 import { Label } from "@/UI/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/UI/ui/select"
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue
+} from "@/UI/ui/select"
 import { Checkbox } from "@/UI/ui/checkbox"
 import { Badge } from "@/UI/ui/badge"
-import { Calendar, User, GitBranch, ExternalLink, Plus, Trash2, X } from "lucide-react"
+import {
+  Calendar, User, GitBranch, X, KanbanSquare, Bookmark 
+} from "lucide-react"
+import { Target } from "lucide-react"
+import { ScrollArea } from "@/UI/ui/scroll-area"
+import { Settings } from "lucide-react"
 import { format } from "date-fns"
-import { ColumnValues, ProjectMap } from "./mockTask"
-import { UserMap } from "./mockTask"
+import type { Item } from "@/types/schema"
+
+
 interface TaskDetailModalProps {
-  task: Task | null
+  task: Item | null
   isOpen: boolean
+  isEditable: boolean
   onClose: () => void
-  onSave: (task: Task) => void
+  onSave: (task: Item) => void
 }
 
-export function TaskDetailModal({ task, isOpen, onClose, onSave }: TaskDetailModalProps) {
-  const [editedTask, setEditedTask] = useState<Task | null>(null)
+export function TaskDetailModal({ task, isOpen, isEditable, onClose, onSave }: TaskDetailModalProps) {
+  const [editedTask, setEditedTask] = useState<Item | null>(null)
   const [hasChanges, setHasChanges] = useState(false)
+  const [showAssigneeEditor, setShowAssigneeEditor] = useState(false)
+  const [showProjectEditor, setShowProjectEditor] = useState(false)
+  const[showLabelEditor,setShowLabelEditor]=useState(false)
+
+  // 🏷️ Labels (from all your issues)
+const allLabels = [
+  { id: "LA_kwDOPLiA8s8AAAACFIRiIQ", name: "help wanted" },
+  { id: "LA_kwDOPLiA8s8AAAACBUGFIX", name: "bug" },
+  { id: "LA_kwDOPLiA8s8AAAACPRIORITY", name: "high priority" },
+  { id: "LA_kwDOPLiA8s8AAAACFEAT", name: "enhancement" },
+  { id: "LA_kwDOPLiA8s8AAAACDOCS", name: "documentation" }
+]
+
+// 👤 Assignees (all distinct contributors)
+const allAssignees = [
+  { id: "MDQ6VXNlcjcwOTY1NDcy", login: "JRS296" },
+  { id: "U_kgDOCeP5gQ", login: "AbdulWahab938" },
+  { id: "U_kgDOCvcle1", login: "ShivanshSahai" }
+]
+
+// 🧱 Projects (project boards from across org)
+const allProjects = [
+  { id: "PVT_kwDOCAJjG84BAg_U", title: "DataForge" },
+  { id: "PVT_kwDOCAJjG84BEu1A", title: "Dijkstra Web" },
+  { id: "PVT_kwDOCAJjG84BEy9x", title: "Resume and CV" },
+  { id: "PVT_kwDOCAJjG84BEu1B", title: "Vclesn App" }
+]
+
+// 📦 Repositories (if you want to show repo filter later)
+const allRepositories = [
+  { id: "R_kgDOPLiA8g", nameWithOwner: "Dijkstra-Edu/Dataforge" },
+  { id: "R_kgDOPLiA8r", nameWithOwner: "Dijkstra-Edu/RoomManager" },
+  { id: "R_kgDOVclesn", nameWithOwner: "Dijkstra-Edu/Vclesn" }
+]
+
+// 🎯 Milestones (for milestone editing)
+const allMilestones = [
+  { id: "MI_kwDOPLiA8s4A0tLL", title: "Dijkstra Soft Launch - Dataforge (v1.0)" },
+  { id: "MI_kwDOPLiA8s4A0tLM", title: "RoomManager v2.1" },
+  { id: "MI_kwDOPLiA8s4A0vAB", title: "Vclesn 1.5 Release" }
+]
+
 
   useEffect(() => {
     if (task) {
@@ -33,44 +83,32 @@ export function TaskDetailModal({ task, isOpen, onClose, onSave }: TaskDetailMod
 
   if (!isOpen || !task || !editedTask) return null
 
-  const handleInputChange = (field: keyof Task, value: any) => {
-
-    //console.log(field +" "+value);
+  const handleInputChange = (field: keyof Item, value: any) => {
     setEditedTask((prev) => (prev ? { ...prev, [field]: value } : null))
-
-    console.log("prev after change : ",editedTask);
     setHasChanges(true)
   }
 
-  const handleChecklistItemChange = (itemId: string, field: keyof ChecklistItem, value: any) => {
-    setEditedTask((prev) => {
-      if (!prev) return null
-      const updatedChecklist = prev.checklist.map((item) => (item.id === itemId ? { ...item, [field]: value } : item))
-      return { ...prev, checklist: updatedChecklist }
-    })
-    setHasChanges(true)
-  }
+  const handleMultiSelectChange = (
+  field: keyof Item,
+  value: { id: string; name?: string; login?: string; title?: string }
+) => {
+  if (!editedTask) return
 
-  const addChecklistItem = () => {
-    const newItem: ChecklistItem = {
-      id: Date.now().toString(),
-      title: "",
-      completed: false,
-    }
-    setEditedTask((prev) => (prev ? { ...prev, checklist: [...prev.checklist, newItem] } : null))
-    setHasChanges(true)
-  }
+  const nodes = (editedTask[field] as any)?.nodes || []
+  const exists = nodes.some((n: any) => n.id === value.id)
 
-  const removeChecklistItem = (itemId: string) => {
-    setEditedTask((prev) => {
-      if (!prev) return null
-      return { ...prev, checklist: prev.checklist.filter((item) => item.id !== itemId) }
-    })
-    setHasChanges(true)
-  }
+  const updatedNodes = exists
+    ? nodes.filter((n: any) => n.id !== value.id)
+    : [...nodes, value]
+
+  setEditedTask((prev) =>
+    prev ? { ...prev, [field]: { nodes: updatedNodes } } : null
+  )
+  setHasChanges(true)
+}
+
 
   const handleSave = () => {
-    //this will be our edit functionality .
     if (editedTask) {
       onSave(editedTask)
       setHasChanges(false)
@@ -78,300 +116,286 @@ export function TaskDetailModal({ task, isOpen, onClose, onSave }: TaskDetailMod
     }
   }
 
-  const completedItems = editedTask.checklist.filter((item) => item.completed).length
-  const totalItems = editedTask.checklist.length
+  const renderCheckboxList = (
+  options: { id: string; name?: string; login?: string; title?: string }[],
+  field: keyof Item
+) => (
+  <ScrollArea className="h-full w-full rounded-md border p-2">
+    {options.map((opt) => {
+      const label =
+        opt.name || opt.login || opt.title || "Unnamed"
+      const id = opt.id
+
+      const selected =
+  (editedTask[field] as any)?.nodes?.some((n: any) => {
+    // For assignees, labels → id directly on node
+    // For projectItems → id inside n.project
+    const nodeId = n.id ?? n.project?.id;
+    return nodeId === id;
+  }) ?? false;
+
+
+      return (<label
+      key={id}
+      className={`flex items-center gap-2 p-1.5 rounded-md transition-colors cursor-pointer 
+        ${selected ? "bg-emerald-50" : "hover:bg-muted/30"}
+      `}
+    >
+     <Checkbox
+  checked={selected}
+  onCheckedChange={() => handleMultiSelectChange(field, opt)}
+  disabled={!isEditable}
+  className={`
+    h-4 w-4 rounded-full border-2 flex items-center justify-center transition-colors
+    border-gray-300 bg-white
+    data-[state=checked]:border-emerald-500 
+    data-[state=checked]:bg-emerald-500 
+    data-[state=checked]:text-white
+  `}
+/>
+
+      <span
+        className={`text-xs font-medium ${
+          selected ? "text-emerald-700" : "text-foreground"
+        }`}
+      >
+        {label}
+      </span>
+    </label>
+
+
+      )
+    })}
+  </ScrollArea>
+)
+
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-5 m-1">
-  {/* Backdrop */}
-  <div
-    className="absolute inset-0 bg-black/30 backdrop-blur-sm"
-    onClick={onClose}
-  />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-5">
+      <div
+        className="absolute inset-0 bg-black/30 backdrop-blur-sm"
+        onClick={onClose}
+      />
 
-  {/* Modal */}
-  <div className="relative bg-card text-foreground rounded-xl shadow-2xl max-w-2xl w-full mx-4 max-h-[97vh] overflow-hidden border">
-    {/* Header */}
-    <div className="flex items-center justify-between p-6 border-b">
-      <h2 className="text-lg font-semibold">Task Details</h2>
-      <Button variant="ghost" size="icon" onClick={onClose}>
-        <X className="h-5 w-5" />
-      </Button>
-    </div>
-
-    {/* Content */}
-    <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
-      <div className="space-y-6">
-        {/* Title */}
-        <div>
-          <Label htmlFor="title">Title</Label>
-          <Input
-            id="title"
-            value={editedTask.title}
-            onChange={(e) => handleInputChange("title", e.target.value)}
-            className="mt-1"
-          />
+      <div className="relative bg-card text-foreground rounded-xl shadow-2xl max-w-2xl w-full mx-4 max-h-[97vh] overflow-hidden border">
+        {/* Header */}
+        <div className="flex items-center justify-between p-6 border-b">
+          <h2 className="text-lg font-semibold">Task Details</h2>
+          <Button variant="ghost" size="icon" onClick={onClose}>
+            <X className="h-5 w-5" />
+          </Button>
         </div>
 
-        {/* Description */}
-        <div>
-          <Label htmlFor="description">Description</Label>
-          <Textarea
-            id="description"
-            value={editedTask.description || ""}
-            onChange={(e) => handleInputChange("description", e.target.value)}
-            className="mt-1"
-            rows={3}
-          />
-        </div>
+        {/* Content */}
+        <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)] space-y-6">
 
-        {/* Status + Dates */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Title */}
           <div>
-            <Label htmlFor="status">Status</Label>
-            <Select
-              value={editedTask.status}
-              onValueChange={(v) => handleInputChange("status", v)}
-            >
-              <SelectTrigger className="mt-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ColumnValues.map((col) => (
-                  <SelectItem key={col} value={col}>
-                    {col}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <Label htmlFor="startDate">Start Date</Label>
+            <Label htmlFor="title">Title</Label>
             <Input
-              id="startDate"
-              type="date"
-              value={editedTask.startDate ? editedTask.startDate.split("T")[0] : ""}
-              onChange={(e) => handleInputChange("startDate", e.target.value)}
+              id="title"
+              value={editedTask.title || ""}
+              disabled={!isEditable}
+              onChange={(e) => handleInputChange("title", e.target.value)}
               className="mt-1"
             />
           </div>
 
+          {/* Description */}
           <div>
-            <Label htmlFor="endDate">Due Date</Label>
-            <Input
-              id="endDate"
-              type="date"
-              value={editedTask.endDate ? editedTask.endDate.split("T")[0] : ""}
-              onChange={(e) => handleInputChange("endDate", e.target.value)}
+            <Label htmlFor="description">Description</Label>
+            <Textarea
+              id="description"
+              value={editedTask.body || ""}
+              disabled={!isEditable}
+              onChange={(e) => handleInputChange("body", e.target.value)}
               className="mt-1"
+              rows={3}
             />
           </div>
-        </div>
 
-        {/* Assignee + Creator */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Status + Dates */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-        <Label htmlFor="assignee">Assignee</Label>
-        <div className="flex items-center gap-2 mt-1">
-          <User className="h-4 w-4 text-muted-foreground" />
-          <Select
-            value={editedTask.assignee_id ?? ""}
-            onValueChange={(value) => handleInputChange("assignee", value)}
-          >
-            <SelectTrigger id="assignee" className="w-full">
-              <SelectValue placeholder="Select assignee" />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(UserMap).map(([id, name]) => (
-                <SelectItem key={id} value={id}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-          <div>
-            <Label>Created By</Label>
-            <div className="flex items-center gap-2 mt-1 p-2 rounded-md border bg-muted/30">
-              <User className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-medium">{editedTask.creator_id}</span>
+              <Label>Status</Label>
+              <Select
+                value={editedTask.state || ""}
+                onValueChange={(v) => handleInputChange("state", v)}
+                disabled={!isEditable}
+              >
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="OPEN">Open</SelectItem>
+                  <SelectItem value="CLOSED">Closed</SelectItem>
+                  <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-          </div>
-        </div>
 
-        {/* Git Fields */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <Label htmlFor="gitRepository">Git Repository</Label>
-            <div className="flex items-center gap-2 mt-1">
-              <GitBranch className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <Label>Start Date</Label>
               <Input
-                id="gitRepository"
-                value={editedTask.gitRepository || ""}
-                onChange={(e) => handleInputChange("gitRepository", e.target.value)}
-                placeholder="e.g., owner/repo-name"
+                type="date"
+                disabled={!isEditable}
+                value={editedTask.startDate ? editedTask.startDate.split("T")[0] : ""}
+                onChange={(e) => handleInputChange("startDate", e.target.value)}
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label>Due Date</Label>
+              <Input
+                type="date"
+                disabled={!isEditable}
+                value={editedTask.endDate ? editedTask.endDate.split("T")[0] : ""}
+                onChange={(e) => handleInputChange("endDate", e.target.value)}
+                className="mt-1"
               />
             </div>
           </div>
 
+          {/* Repository */}
           <div>
-            <Label htmlFor="gitIssueUrl">Git Issue URL</Label>
-            <div className="flex items-center gap-2 mt-1">
-              <ExternalLink className="h-4 w-4 text-muted-foreground" />
-              <Input
-                id="gitIssueUrl"
-                value={editedTask.gitIssueUrl || ""}
-                onChange={(e) => handleInputChange("gitIssueUrl", e.target.value)}
-                placeholder="https://github.com/..."
-              />
+            <Label>Repository</Label>
+            <div className="flex items-center gap-2 mt-1 p-2 border rounded-md bg-muted/30 opacity-70 cursor-not-allowed">
+              <GitBranch className="h-4 w-4 text-indigo-500" />
+              <span className="text-sm font-medium">
+                {editedTask.repository?.nameWithOwner || "—"}
+              </span>
             </div>
           </div>
-        </div>
+        {/* Assignees */}
+          <div>
+            <Label className="flex items-center justify-between">
+              <span>Assignees</span>
+              {isEditable && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowAssigneeEditor((prev) => !prev)}
+                  title="Edit Assignees"
+                >
+                  <Settings className="h-4 w-4" />
+                </Button>
+              )}
+            </Label>
+
+            {isEditable && showAssigneeEditor ? (
+              // Scrollable Checkbox List (Editor mode)
+              renderCheckboxList(allAssignees, "assignees")
+            ) : (
+              // Default Badge view
+              <div className="flex flex-wrap gap-2 mt-2">
+                {editedTask.assignees?.nodes?.length ? (
+                  editedTask.assignees.nodes.map((a) => (
+                    <Badge key={a.id} variant="secondary">
+                      <User className="h-3 w-3 mr-1" /> {a.login}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-sm text-muted-foreground">No assignees</span>
+                )}
+              </div>
+            )}
+          </div>
 
 
+         
 
-        {/* Project */}
-       <div>
-  <Label htmlFor="project">Project</Label>
-       <Select
-            value={editedTask.project_id ?? ""}
-            onValueChange={(value) => handleInputChange("project", value)}
-          >
-            <SelectTrigger id="assignee" className="w-full">
-              <SelectValue placeholder="Select Project" />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(ProjectMap).map(([id, name]) => (
-                <SelectItem key={id} value={id}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-</div>
-
-
- {/* Priority */}
-<div className="w-full">
-  <Label htmlFor="priority">Priority</Label>
-  <div className="flex items-center gap-2 mt-1 w-full">
-    <span className="h-4 w-4 text-muted-foreground font-bold">⚡</span>
-    <Select
-      value={editedTask.priority || ""}
-      onValueChange={(value) => handleInputChange("priority", value)}
-    >
-      <SelectTrigger id="priority" className="w-full">
-        <SelectValue placeholder="Select priority" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="High">High</SelectItem>
-        <SelectItem value="Medium">Medium</SelectItem>
-        <SelectItem value="Low">Low</SelectItem>
-      </SelectContent>
-    </Select>
-  </div>
-</div>
-
-  {/* Story Points */}
-  <div>
-    <Label htmlFor="storyPoints">Story Points</Label>
-    <div className="flex items-center gap-2 mt-1">
-      <span className="h-4 w-4 text-muted-foreground font-bold">📊</span>
-      <Input
-        id="storyPoints"
-        type="number"
-        value={editedTask.storyPoints || ""}
-        onChange={(e) => handleInputChange("storyPoints", e.target.value)}
-        placeholder="e.g., 3 / 5 / 8"
-      />
-    </div>
-    </div>
-
-        {/* Checklist */}
+          {/* Projects */}
         <div>
-          <div className="flex items-center justify-between mb-3">
-            <Label>Checklist</Label>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline">
-                {completedItems}/{totalItems} completed
-              </Badge>
-              <Button variant="outline" size="sm" onClick={addChecklistItem}>
-                <Plus className="h-4 w-4 mr-1" />
-                Add Item
-              </Button>
+            <Label className="flex items-center justify-between">
+              <span>Project</span>
+              {isEditable && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowProjectEditor((prev) => !prev)}
+                  title="Edit Projects"
+                >
+                  <Settings className="h-4 w-4" />
+                </Button>
+              )}
+            </Label>
+
+            {isEditable && showProjectEditor ? (
+              // Scrollable Checkbox List (Editor mode)
+              renderCheckboxList(allProjects, "projectItems")
+            ) : ( <div className="flex flex-wrap gap-2 mt-2">
+               {editedTask.projectItems?.nodes?.length > 0 ? editedTask.projectItems.nodes.map((p, i) => (
+                 <Badge key={i} variant="outline" className="text-emerald-700 border-emerald-300"> <KanbanSquare className="h-3 w-3 mr-1" /> 
+                 {p.project.title} </Badge> )) : <span className="text-sm text-muted-foreground">No projects</span>} 
+                 </div> )}
+          </div>
+
+          {/* Labels */}
+          <div>
+            <Label className="flex items-center justify-between">
+              <span>Labels</span>
+              {isEditable && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowLabelEditor((prev) => !prev)}
+                  title="Edit Projects"
+                >
+                  <Settings className="h-4 w-4" />
+                </Button>
+              )}
+            </Label>
+             {isEditable && showLabelEditor ? (
+              // Scrollable Checkbox List (Editor mode)
+              renderCheckboxList(allLabels, "labels")
+            ) : (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {editedTask.labels?.nodes?.length > 0
+                  ? editedTask.labels.nodes.map((l) => (
+                      <Badge key={l.id} variant="secondary" className="bg-blue-100 text-blue-700">
+                        {l.name}
+                      </Badge>
+                    ))
+                  : <span className="text-sm text-muted-foreground">No labels</span>}
+              </div>
+            )}
+          </div>
+          <div>
+            <Label>Milestones</Label>
+            <div className="flex items-center gap-2 mt-1 p-2 border rounded-md bg-muted/30 opacity-70 cursor-not-allowed">
+              <Target className="h-4 w-4 text-indigo-500" />
+              <span className="text-sm font-medium">
+                {editedTask.milestone?.title || "—"}
+              </span>
             </div>
           </div>
 
-          <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-  {editedTask.checklist.map((item) => (
-    <div
-      key={item.id}
-      className="flex items-center gap-2 p-2 border rounded-md bg-muted/20"
-    >
-      <Checkbox
-        checked={item.completed}
-        onCheckedChange={(c) =>
-          handleChecklistItemChange(item.id, "completed", c)
-        }
-        className="h-3.5 w-3" // 👈 smaller size
-      />
-      <Input
-        value={item.title}
-        onChange={(e) =>
-          handleChecklistItemChange(item.id, "title", e.target.value)
-        }
-        className="flex-1"
-        placeholder="Checklist item..."
-      />
-      <Button
-  variant="ghost"
-  size="icon"
-  onClick={() => removeChecklistItem(item.id)}
-  className="h-6 p-0"  // 👈 smaller size
->
-        <Trash2 className="h-4 w-4" />
-      </Button>
-    </div>
-            ))}
+          {/* Metadata */}
+          <div className="pt-4 border-t text-sm text-muted-foreground">
+            <div className="flex items-center gap-6">
+              <div className="flex items-center gap-1">
+                <Calendar className="h-4 w-4" />
+                Created: {format(new Date(editedTask.createdAt), "MMM d, yyyy")}
+              </div>
+              <div>ID: {editedTask.id}</div>
+            </div>
+          </div>
+        </div>
 
-            {editedTask.checklist.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">
-                No checklist items yet. Click "Add Item" to get started.
-              </p>
+        {/* Footer */}
+        <div className="flex items-center justify-between p-6 border-t bg-muted/30">
+          <div className="text-sm text-muted-foreground">
+            {hasChanges && "You have unsaved changes"}
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            {isEditable && hasChanges && (
+              <Button onClick={handleSave}>Save Changes</Button>
             )}
           </div>
         </div>
-
-        {/* Metadata */}
-        <div className="pt-4 border-t text-sm text-muted-foreground">
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-1">
-              <Calendar className="h-4 w-4" />
-              Created: {format(new Date(editedTask.createdAt), "MMM d, yyyy")}
-            </div>
-            <div>ID: {editedTask.id}</div>
-          </div>
-        </div>
       </div>
     </div>
-
-    {/* Footer */}
-    <div className="flex items-center justify-between p-6 pb-8 border-t bg-muted/30">
-      <div className="text-sm text-muted-foreground">
-        {hasChanges && "You have unsaved changes"}
-      </div>
-      <div className="flex gap-2">
-        <Button variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        {hasChanges && <Button onClick={handleSave}>Save Changes</Button>}
-      </div>
-    </div>
-  </div>
-</div>
-
   )
 }

@@ -9,12 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TaskDetailModal } from "../Components/task-detail-modal" // Import TaskDetailModal
 import { ProjectMap } from "../Components/mockTask"
 import type { Task } from "@/types/kanban"
+import type { Item } from "@/types/schema"
 
 interface TimelineViewProps {
-  tasks: Task []
-  onTaskUpdate: (task: Task) => void
+  tasks: Item []
+  onTaskUpdate: (task: Item) => void
   onTaskDelete: (taskId: string) => void
-  onTaskDuplicate: (task: Task) => void
+  onTaskDuplicate: (task: Item) => void
   selectedOrg?: string
   onSelectedOrgChange?: (org: string) => void
 }
@@ -67,7 +68,7 @@ export default function TimelineView({ tasks, onTaskUpdate, onTaskDelete, onTask
       const rangeStart = dateRange[0]
       const rangeEnd = dateRange[dateRange.length - 1]
 
-      return taskStart <= rangeEnd && taskEnd >= rangeStart
+      return (taskStart <= rangeEnd && taskEnd >= rangeStart)
     })
   }, [allTasks, dateRange])
 
@@ -150,7 +151,7 @@ export default function TimelineView({ tasks, onTaskUpdate, onTaskDelete, onTask
     }
   }
 
-  const getTaskPosition = (task: Task) => {
+  const getTaskPosition = (task: Item) => {
     if (!task.startDate || !task.endDate) return { left: 0, width: 0 }
 
     const taskStart = new Date(task.startDate)
@@ -172,14 +173,16 @@ export default function TimelineView({ tasks, onTaskUpdate, onTaskDelete, onTask
     return { left, width: Math.max(width, 2) }
   }
 
-  const handleTaskClick = (task: Task) => {
-    setSelectedTask(task) // Set selected task for modal
-    setIsTaskModalOpen(true) // Open modal
+  const handleTaskClick = (task: Item) => {
+  //  setSelectedTask(task) // Set selected task for modal
+   // setIsTaskModalOpen(true) // Open modal
+   console.log("Task clicked to open model :", task);
   }
 
   const handleCloseModal = () => {
-    setSelectedTask(null) // Clear selected task
-    setIsTaskModalOpen(false) // Close modal
+    // setSelectedTask(null) // Clear selected task
+    // setIsTaskModalOpen(false) // Close modal
+    console.log("Closing task modal");
   }
 
   const handleSaveTask = (updatedTask: Task) => {
@@ -271,8 +274,7 @@ const filteredTasks = useMemo(() => {
                 No tasks with start and due dates in the selected period
               </div>
             ) : (
-              filteredTasks.map((task, index) => {
-                const priority = task.customFields.find((field) => field.name === "Priority")?.value || "Medium"
+              tasksInRange.map((task, index) => {
                 const position = getTaskPosition(task)
 
                 return (
@@ -284,7 +286,7 @@ const filteredTasks = useMemo(() => {
                     <div className="p-3 border-r">
                       <div className="font-medium text-sm truncate">{task.title}</div>
                       <div className="flex items-center gap-2 mt-1">
-                        <div className={`w-2 h-2 rounded-full ${getPriorityColor(priority)}`} />
+                        <div className={`w-2 h-2 rounded-full`} />
                         <Badge variant="secondary" className="text-xs px-1 py-0">
                           {task.status}
                         </Badge>
@@ -305,9 +307,10 @@ const filteredTasks = useMemo(() => {
                         }}
                         onClick={() => handleTaskClick(task)}
                       >
-                        <div className="p-1 text-white text-xs font-medium truncate h-full flex items-center">
-                          {task.title}
+                        <div className="p-2 text-white text-xs font-medium truncate h-full flex items-center max-w-[200px]" title={task.title}>
+                              {task.title}
                         </div>
+
                       </div>
 
                       {(() => {
@@ -357,12 +360,12 @@ const filteredTasks = useMemo(() => {
         )}
       </div>
 
-      <TaskDetailModal
+      {/* <TaskDetailModal
         task={selectedTask}
         isOpen={isTaskModalOpen}
         onClose={handleCloseModal}
         onSave={handleSaveTask}
-      />
+      /> */}
     </>
   )
 }

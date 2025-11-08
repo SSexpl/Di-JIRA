@@ -1,3 +1,5 @@
+import type { Item } from "./schema"
+
 export interface Task {
   id: string
   title: string
@@ -32,7 +34,7 @@ export interface CustomField {
 export interface Column {
   id: string
   title: string
-  tasks: Task[]
+  tasks: Item[]
   color?: string
 }
 
